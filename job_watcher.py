@@ -60,11 +60,12 @@ DEFAULT_CONFIG = {
         "1с",
         "1c",
     ],
-    "telegram_channels": ["devkg"],
+    "telegram_channels": ["devkg", "codifynews"],
     "check_kwork": True,
     "check_fl": True,
     "check_telegram": True,
     "check_gov_kg": True,
+    "check_jumush": True,
     "interval_minutes": 15,
     "max_initial_per_source": 3,
     "paused": False,
@@ -298,9 +299,9 @@ def fetch_telegram_channels(cfg: dict, errors: list[str]) -> list[dict]:
             if len(text) < 25:
                 continue
 
-            # For @devkg include all IT jobs in KG, for other channels filter by keywords
+            # For @devkg and @codifynews include all posts, for other channels filter by keywords
             matched = find_matched_keywords(text, keywords)
-            if ch_clean.lower() != "devkg" and keywords and not matched:
+            if ch_clean.lower() not in ("devkg", "codifynews") and keywords and not matched:
                 continue
 
             lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
@@ -324,6 +325,47 @@ def fetch_telegram_channels(cfg: dict, errors: list[str]) -> list[dict]:
             )
         time.sleep(0.4)
 
+    return results
+
+
+def fetch_jumush_gov_kg(cfg: dict, errors: list[str]) -> list[dict]:
+    keywords = cfg.get("keywords") or []
+    results = []
+    seen_hrefs = set()
+    try:
+        body = fetch_text("https://jumush.gov.kg/ru", timeout=20)
+    except Exception as e:
+        log(f"jumush.gov.kg error: {e}")
+        errors.append(f"jumush.gov.kg: {e}")
+        return results
+
+    cards = re.findall(r'<a[^>]+href="(/ru/vacancies/[a-f0-9\-]+)"[^>]*>(.*?)</a>', body, re.S)
+    for href, inner in cards:
+        if href in seen_hrefs:
+            continue
+        raw_parts = [strip_html(p) for p in re.split(r"</(?:div|span|p|h\d)>", inner)]
+        parts = [p for p in raw_parts if p and len(p) > 1]
+        if not parts:
+            continue
+        seen_hrefs.add(href)
+        title = parts[0][:120]
+        rest = " · ".join(parts[1:4])
+        full_text = f"{title} {rest}"
+        matched = find_matched_keywords(full_text, keywords)
+
+        results.append(
+            {
+                "key": f"jumush:{href}",
+                "group": "jumush",
+                "icon": "🏛",
+                "source": "Jumush.gov.kg",
+                "title": title,
+                "budget": "",
+                "tags": ", ".join(matched[:4]) if matched else "Вакансия · КР",
+                "description": rest[:220],
+                "url": f"https://jumush.gov.kg{href}",
+            }
+        )
     return results
 
 
@@ -412,7 +454,7 @@ def run_check(dry_run: bool = False, force: bool = False) -> dict:
     errors = []
 
     all_jobs = []
-    counts = {"kwork": 0, "fl": 0, "tg": 0, "gov": 0}
+    counts = {"kwork": 0, "fl": 0, "tg": 0, "gov": 0, "jumush": 0}
 
     if cfg.get("check_kwork", True):
         k_jobs = fetch_kwork(cfg, errors)
@@ -433,6 +475,11 @@ def run_check(dry_run: bool = False, force: bool = False) -> dict:
         g_jobs = fetch_gov_kg(cfg, errors)
         counts["gov"] = len(g_jobs)
         all_jobs.extend(g_jobs)
+
+    if cfg.get("check_jumush", True):
+        j_jobs = fetch_jumush_gov_kg(cfg, errors)
+        counts["jumush"] = len(j_jobs)
+        all_jobs.extend(j_jobs)
 
     new_jobs = [j for j in all_jobs if j["key"] not in seen]
     log(f"Собрано: {counts} | Новых: {len(new_jobs)} (первый запуск: {is_first_run})")

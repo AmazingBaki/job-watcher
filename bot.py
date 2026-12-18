@@ -55,6 +55,8 @@ def format_status(cfg: dict) -> str:
         sources.append(f"Telegram ({chs})")
     if cfg.get("check_gov_kg", True):
         sources.append("Госвакансии КР (mkk.gov.kg)")
+    if cfg.get("check_jumush", True):
+        sources.append("Jumush.gov.kg")
     kws = cfg.get("keywords") or []
     return (
         f"📊 <b>Статус монитора работы:</b> {state}\n"
@@ -106,6 +108,7 @@ def run_manual_check(token: str, chat_id: str) -> None:
             f"• FL.ru: {c.get('fl', 0)}",
             f"• Telegram-каналы: {c.get('tg', 0)}",
             f"• Госвакансии КР (mkk.gov.kg): {c.get('gov', 0)}",
+            f"• Jumush.gov.kg: {c.get('jumush', 0)}",
             f"Новых отправлено: <b>{res.get('sent', 0)}</b>",
         ]
         errs = res.get("errors") or []
