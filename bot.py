@@ -250,7 +250,7 @@ def main() -> None:
     token = (cfg.get("telegram_bot_token") or "").strip()
     owner_chat_id = str(cfg.get("telegram_chat_id") or "").strip()
     if not token or not owner_chat_id:
-        log("ОШИБКА: Не заданы TELEGRAM_BOT_TOKEN или TELEGRAM_CHAT_ID.")
+        log(f"ОШИБКА: Не заданы TELEGRAM_BOT_TOKEN (set={bool(token)}) или TELEGRAM_CHAT_ID (set={bool(owner_chat_id)}).")
         return
 
     register_commands(token)
